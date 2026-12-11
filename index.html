@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>건물 조회</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Malgun Gothic",sans-serif;background:#f4f6f8;color:#1a1a1a}
+header{padding:14px;background:#1565c0;color:#fff;font-weight:700}
+.wrap{max-width:900px;margin:0 auto;padding:12px}
+.search{display:flex;gap:8px}
+input{flex:1;padding:12px;font-size:16px;border:1px solid #bbb;border-radius:8px}
+button{padding:12px 18px;font-size:16px;border:0;border-radius:8px;background:#1565c0;color:#fff;font-weight:700}
+.card{background:#fff;border-radius:12px;padding:14px;margin-top:12px;box-shadow:0 1px 3px #0002}
+.badge{display:inline-block;padding:6px 12px;border-radius:20px;font-weight:700;font-size:18px;color:#fff;background:#555}
+.b-주택{background:#2e7d32}.b-상가{background:#e65100}.b-주상복합{background:#6a1b9a}.b-종교{background:#ad1457}.b-기타{background:#555}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
+td,th{padding:6px;border-bottom:1px solid #eee;text-align:left}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.views div{height:320px;border-radius:10px;overflow:hidden;background:#ddd}
+@media(max-width:700px){.views{grid-template-columns:1fr}}
+.msg{color:#c62828;margin-top:8px}.sub{color:#666;font-size:13px;margin-top:4px}
+</style></head><body>
+<header>🏢 건물 용도·로드뷰 조회</header>
+<div class="wrap">
+  <div class="search"><input id="addr" placeholder="주소 입력 (예: 서울 동작구 상도동 198-47)"><button id="go">조회</button></div>
+  <div id="out"></div>
+</div>
+<script>
+// ▼ 여기 2개만 채우면 돼요
+const KAKAO_JS_KEY = "ac05eaf155c9cead9c1e5a0f6fbd1277";
+const BLD_KEY = "d2fcdf13b21b7c4d6177eaab3ec04e5937413cf030a1f612df2edfc2914907ca";
+// ▲
+const s=document.createElement('script');
+s.src=`//dapi.kakao.com/v2/maps/sdk.js?appkey=${KAKAO_JS_KEY}&libraries=services&autoload=false`;
+s.onload=()=>kakao.maps.load(init);document.head.appendChild(s);
+
+const $=id=>document.getElementById(id);
+const pad=(n,l)=>String(n||0).padStart(l,'0');
+const RES=/주택|아파트|연립|다세대|다가구|기숙사|단독/, COM=/근린생활|판매|업무|숙박|위락|음식|상업|제1종|제2종/, REL=/종교/;
+
+function classify(titles,floors){
+  const purps=[...new Set(titles.map(t=>t.mainPurpsCdNm).filter(Boolean))];
+  const fl=[...new Set(floors.map(f=>f.mainPurpsCdNm).filter(Boolean))];
+  const all=[...purps,...fl].join(',');
+  const hasRes=RES.test(all), hasCom=COM.test(all), hasRel=REL.test(all);
+  if(hasRel&&!hasRes) return ['종교','종교시설'];
+  if(hasRes&&hasCom) return ['주상복합','주거 + 상가 혼합'];
+  if(hasRes){
+    const m=purps.join(',');
+    if(/아파트/.test(m)) return ['주택','아파트'];
+    if(/다세대|연립/.test(m)) return ['주택','빌라(다세대·연립)'];
+    if(/다가구|단독/.test(m)) return ['주택','단독·다가구'];
+    return ['주택',m];
+  }
+  if(hasCom) return ['상가','상업·업무용'];
+  return ['기타',purps.join(', ')||'정보 없음'];
+}
+const items=j=>{const i=j?.response?.body?.items?.item;return !i?[]:Array.isArray(i)?i:[i];};
+const get=async(op,p)=>{
+  const r=await fetch(`https://apis.data.go.kr/1613000/BldRgstHubService/${op}?${new URLSearchParams({serviceKey:BLD_KEY,numOfRows:100,pageNo:1,_type:'json',...p})}`);
+  return items(await r.json());
+};
+
+function init(){
+  const geo=new kakao.maps.services.Geocoder();
+  const run=()=>{
+    const q=$('addr').value.trim(); if(!q) return;
+    $('out').innerHTML='<div class="card">조회 중이에요…</div>';
+    geo.addressSearch(q,async(res,st)=>{
+      if(st!==kakao.maps.services.Status.OK) return $('out').innerHTML='<div class="msg">주소를 찾지 못했어요. 지번이나 도로명을 정확히 입력해 주세요.</div>';
+      const r=res[0], a=r.address;
+      if(!a) return $('out').innerHTML='<div class="msg">지번 정보를 찾지 못했어요. 지번 주소로 다시 입력해 주세요.</div>';
+      const p={sigunguCd:a.b_code.slice(0,5),bjdongCd:a.b_code.slice(5),platGbCd:a.mountain_yn==='Y'?'1':'0',
+               bun:pad(a.main_address_no,4),ji:pad(a.sub_address_no,4)};
+      let titles=[],floors=[];
+      try{[titles,floors]=await Promise.all([get('getBrTitleInfo',p),get('getBrFlrOulnInfo',p)]);}
+      catch(e){return $('out').innerHTML='<div class="msg">건축물대장 조회에 실패했어요. 키를 확인해 주세요.</div>';}
+      const [cat,desc]=classify(titles,floors);
+      const rows=titles.map(t=>`<tr><td>${t.dongNm||t.bldNm||'-'}</td><td>${t.mainPurpsCdNm||'-'}</td><td>${t.etcPurps||'-'}</td><td>지상${t.grndFlrCnt||0}/지하${t.ugrndFlrCnt||0}층</td><td>${t.hhldCnt||0}세대</td><td>${(t.useAprDay||'').slice(0,4)||'-'}</td></tr>`).join('');
+      $('out').innerHTML=`<div class="card"><span class="badge b-${cat}">${cat}</span> <b>${desc}</b>
+        <div class="sub">${r.address_name}${r.road_address?' · '+r.road_address.address_name:''}</div>
+        ${titles.length?`<table><tr><th>동/건물</th><th>주용도</th><th>기타용도</th><th>층수</th><th>세대</th><th>준공</th></tr>${rows}</table>`:'<div class="msg">건축물대장 정보가 없어요 (대장 미등록·무허가 등).</div>'}</div>
+        <div class="card views"><div id="map"></div><div id="rv"></div></div>`;
+      const pos=new kakao.maps.LatLng(r.y,r.x);
+      const map=new kakao.maps.Map($('map'),{center:pos,level:3});
+      new kakao.maps.Marker({map,position:pos});
+      const rv=new kakao.maps.Roadview($('rv')), rc=new kakao.maps.RoadviewClient();
+      rc.getNearestPanoId(pos,50,id=>{
+        if(!id) return $('rv').innerHTML='<div class="msg" style="padding:12px">근처에 로드뷰가 없어요.</div>';
+        rv.setPanoId(id,pos);
+        kakao.maps.event.addListener(rv,'init',()=>{
+          const pp=rv.getPosition();
+          const pan=Math.atan2(pos.getLng()-pp.getLng(),pos.getLat()-pp.getLat())*180/Math.PI;
+          rv.setViewpoint({pan:(pan+360)%360,tilt:0,zoom:0});
+        });
+      });
+    });
+  };
+  $('go').onclick=run; $('addr').onkeydown=e=>{if(e.key==='Enter')run();};
+}
+</script></body></html>
