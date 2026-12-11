@@ -35,13 +35,13 @@ s.onload=()=>kakao.maps.load(init);document.head.appendChild(s);
 
 const $=id=>document.getElementById(id);
 const pad=(n,l)=>String(n||0).padStart(l,'0');
-const RES=/주택|아파트|연립|다세대|다가구|기숙사|단독/, COM=/근린생활|판매|업무|숙박|위락|음식|상업|제1종|제2종/, REL=/종교/;
+const RES=/주택|아파트|연립|다세대|다가구|기숙사|단독/, COM=/근린생활|판매|업무|숙박|위락|음식|상업|제1종|제2종/, REL=/종교|교회|예배|성당|사찰|법당|기도원/;
 
 function classify(titles,floors){
   const area=t=>+t.totArea||0;
   let res=0,com=0,rel=0;
   titles.forEach(t=>{const m=t.mainPurpsCdNm||'';
-    if(REL.test(m)) rel+=area(t); else if(RES.test(m)) res+=area(t); else if(COM.test(m)) com+=area(t);});
+    if(REL.test(m)||REL.test(t.etcPurps||'')) rel+=area(t); else if(RES.test(m)) res+=area(t); else if(COM.test(m)) com+=area(t);});
   if(!titles.length){const all=floors.map(f=>f.mainPurpsCdNm).join(',');
     if(REL.test(all)) return ['종교','종교시설']; if(RES.test(all)&&COM.test(all)) return ['주상복합','주거 + 상가 혼합'];
     if(RES.test(all)) return ['주택','주거용']; if(COM.test(all)) return ['상가','상업·업무용']; return ['기타','정보 없음'];}
