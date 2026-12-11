@@ -64,6 +64,23 @@ const get=async(op,p)=>{
   return items(await r.json());
 };
 
+
+function nearby(pos){
+  const ps=new kakao.maps.services.Places();
+  const kw=(q,r)=>new Promise(ok=>ps.keywordSearch(q,(d,st)=>ok(st===kakao.maps.services.Status.OK?d:[]),{location:pos,radius:r,sort:kakao.maps.services.SortBy.DISTANCE}));
+  const cat=(c,r)=>new Promise(ok=>ps.categorySearch(c,(d,st)=>ok(st===kakao.maps.services.Status.OK?d:[]),{location:pos,radius:r,sort:kakao.maps.services.SortBy.DISTANCE}));
+  return Promise.all([...['교회','성당','사찰','절'].map(q=>kw(q,40)),...['MT1','CS2','PS3','SC4','AC5','PK6','OL7','SW8','BK9','CT1','AG2','PO3','AT4','AD5','FD6','CE7','HP8','PM9'].map(c=>cat(c,30))]).then(rs=>{
+    const seen={},all=[];rs.flat().forEach(p=>{if(!seen[p.id]){seen[p.id]=1;all.push(p);}});
+    all.sort((a,b)=>a.distance-b.distance);
+    const rel=all.filter(p=>/종교/.test(p.category_name)&&+p.distance<=40);
+    const rest=all.filter(p=>!rel.includes(p)).slice(0,8);
+    const li=p=>`<tr><td>${p.place_name}</td><td>${p.category_name.split(' > ').slice(-2).join(' > ')}</td><td>${p.distance}m</td></tr>`;
+    let h='';
+    if(rel.length) h+=`<div><span class="badge b-종교">실사용 추정: 종교시설</span> <b>${rel[0].place_name}</b><div class="sub">장소정보 기준이라 대장 용도와 다를 수 있어요.</div></div>`;
+    h+= rest.length||rel.length ? `<table><tr><th>주변 시설(40m 이내)</th><th>분류</th><th>거리</th></tr>${[...rel,...rest].map(li).join('')}</table>` : '<div class="sub">주변에 등록된 시설 정보가 없어요.</div>';
+    return h;
+  });
+}
 function init(){
   const geo=new kakao.maps.services.Geocoder();
   const run=()=>{
@@ -83,10 +100,12 @@ function init(){
       $('out').innerHTML=`<div class="card"><span class="badge b-${cat}">${cat}</span> <b>${desc}</b>
         <div class="sub">${r.address_name}${r.road_address?' · '+r.road_address.address_name:''}</div>
         ${titles.length?`<table><tr><th>동/건물</th><th>주용도</th><th>기타용도</th><th>층수</th><th>세대</th><th>준공</th></tr>${rows}</table>`:'<div class="msg">건축물대장 정보가 없어요 (대장 미등록·무허가 등).</div>'}</div>
+        <div class="card" id="near">주변 시설 확인 중이에요…</div>
         <div class="card views"><div id="map"></div><div id="rv"></div></div>`;
       const pos=new kakao.maps.LatLng(r.y,r.x);
       const map=new kakao.maps.Map($('map'),{center:pos,level:3});
       new kakao.maps.Marker({map,position:pos});
+      nearby(pos).then(h=>{$('near').innerHTML=h;}).catch(()=>{$('near').remove();});
       const rv=new kakao.maps.Roadview($('rv')), rc=new kakao.maps.RoadviewClient();
       rc.getNearestPanoId(pos,50,id=>{
         if(!id) return $('rv').innerHTML='<div class="msg" style="padding:12px">근처에 로드뷰가 없어요.</div>';
