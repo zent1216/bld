@@ -93,8 +93,9 @@ function init(){
         rv.setPanoId(id,pos);
         kakao.maps.event.addListener(rv,'init',()=>{
           const pp=rv.getPosition();
-          const pan=Math.atan2(pos.getLng()-pp.getLng(),pos.getLat()-pp.getLat())*180/Math.PI;
-          rv.setViewpoint({pan:(pan+360)%360,tilt:0,zoom:0});
+          const vp=rv.getProjection().viewpointFromCoords(pos,pp.getAltitude());
+          vp.tilt=Math.min(Math.max(vp.tilt,0),15); vp.zoom=0;
+          rv.setViewpoint(vp);
         });
       });
     });
