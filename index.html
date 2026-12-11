@@ -18,6 +18,8 @@ td,th{padding:6px;border-bottom:1px solid #eee;text-align:left}
 .views>div{height:320px;border-radius:10px;overflow:hidden;background:#ddd}
 @media(max-width:700px){.views{grid-template-columns:1fr}}
 .links{display:flex;gap:8px;margin-top:10px}.links a{flex:1;text-align:center;padding:12px;border-radius:8px;background:#1565c0;color:#fff;text-decoration:none;font-weight:700}.links a+a{background:#fff;color:#1565c0;border:1px solid #1565c0}
+.fs{position:fixed!important;top:0;left:0;width:100vw!important;height:100vh!important;height:100dvh!important;z-index:9999;border-radius:0!important}
+#fsclose{position:fixed;top:12px;right:12px;z-index:10000;padding:10px 16px;font-size:16px;border-radius:20px;background:#000c;color:#fff}
 .msg{color:#c62828;margin-top:8px}.sub{color:#666;font-size:13px;margin-top:4px}
 </style></head><body>
 <header>🏢 건물 용도·로드뷰 조회</header>
@@ -66,6 +68,16 @@ const get=async(op,p)=>{
 };
 
 
+
+let cur={};
+function fs(k){
+  const el=$(k); el.classList.add('fs');
+  const b=document.createElement('button');b.id='fsclose';b.textContent='✕ 닫기';b.onclick=closeFs;document.body.appendChild(b);
+  document.body.style.overflow='hidden'; relay();
+}
+function closeFs(){document.querySelectorAll('.fs').forEach(e=>e.classList.remove('fs'));const b=$('fsclose');if(b)b.remove();document.body.style.overflow='';relay();}
+function relay(){setTimeout(()=>{try{cur.rv.relayout();}catch(e){}try{cur.map.relayout();cur.map.setCenter(cur.pos);}catch(e){}},60);}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeFs();});
 function nearby(pos){
   const ps=new kakao.maps.services.Places();
   const kw=(q,r)=>new Promise(ok=>ps.keywordSearch(q,(d,st)=>ok(st===kakao.maps.services.Status.OK?d:[]),{location:pos,radius:r,sort:kakao.maps.services.SortBy.DISTANCE}));
@@ -103,12 +115,12 @@ function init(){
         ${titles.length?`<table><tr><th>동/건물</th><th>주용도</th><th>기타용도</th><th>층수</th><th>세대</th><th>준공</th></tr>${rows}</table>`:'<div class="msg">건축물대장 정보가 없어요 (대장 미등록·무허가 등).</div>'}</div>
         <div class="card" id="near">주변 시설 확인 중이에요…</div>
         <div class="card views"><div id="map"></div><div id="rv"></div></div>
-        <div class="links"><a href="https://map.kakao.com/link/roadview/${r.y},${r.x}" target="_blank" rel="noopener">로드뷰 크게 보기</a><a href="https://map.kakao.com/link/map/${encodeURIComponent(r.address_name)},${r.y},${r.x}" target="_blank" rel="noopener">지도 크게 보기</a></div>`;
+        <div class="links"><a href="#" onclick="fs('rv');return false">로드뷰 전체화면</a><a href="#" onclick="fs('map');return false">지도 전체화면</a></div>`;
       const pos=new kakao.maps.LatLng(r.y,r.x);
       const map=new kakao.maps.Map($('map'),{center:pos,level:3});
       new kakao.maps.Marker({map,position:pos});
       nearby(pos).then(h=>{$('near').innerHTML=h;}).catch(()=>{$('near').remove();});
-      const rv=new kakao.maps.Roadview($('rv')), rc=new kakao.maps.RoadviewClient();
+      const rv=new kakao.maps.Roadview($('rv')), rc=new kakao.maps.RoadviewClient(); cur={map,rv,pos};
       rc.getNearestPanoId(pos,50,id=>{
         if(!id) return $('rv').innerHTML='<div class="msg" style="padding:12px">근처에 로드뷰가 없어요.</div>';
         rv.setPanoId(id,pos);
