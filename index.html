@@ -38,21 +38,25 @@ const pad=(n,l)=>String(n||0).padStart(l,'0');
 const RES=/주택|아파트|연립|다세대|다가구|기숙사|단독/, COM=/근린생활|판매|업무|숙박|위락|음식|상업|제1종|제2종/, REL=/종교/;
 
 function classify(titles,floors){
-  const purps=[...new Set(titles.map(t=>t.mainPurpsCdNm).filter(Boolean))];
-  const fl=[...new Set(floors.map(f=>f.mainPurpsCdNm).filter(Boolean))];
-  const all=[...purps,...fl].join(',');
-  const hasRes=RES.test(all), hasCom=COM.test(all), hasRel=REL.test(all);
-  if(hasRel&&!hasRes) return ['종교','종교시설'];
-  if(hasRes&&hasCom) return ['주상복합','주거 + 상가 혼합'];
-  if(hasRes){
-    const m=purps.join(',');
-    if(/아파트/.test(m)) return ['주택','아파트'];
-    if(/다세대|연립/.test(m)) return ['주택','빌라(다세대·연립)'];
-    if(/다가구|단독/.test(m)) return ['주택','단독·다가구'];
-    return ['주택',m];
+  const area=t=>+t.totArea||0;
+  let res=0,com=0,rel=0;
+  titles.forEach(t=>{const m=t.mainPurpsCdNm||'';
+    if(REL.test(m)) rel+=area(t); else if(RES.test(m)) res+=area(t); else if(COM.test(m)) com+=area(t);});
+  if(!titles.length){const all=floors.map(f=>f.mainPurpsCdNm).join(',');
+    if(REL.test(all)) return ['종교','종교시설']; if(RES.test(all)&&COM.test(all)) return ['주상복합','주거 + 상가 혼합'];
+    if(RES.test(all)) return ['주택','주거용']; if(COM.test(all)) return ['상가','상업·업무용']; return ['기타','정보 없음'];}
+  const tot=res+com+rel||1, etc=titles.map(t=>t.etcPurps||'').join(',');
+  if(rel/tot>0.5) return ['종교','종교시설'];
+  if(res/tot>=0.7){
+    const note=com>0?' (근린생활 소규모 포함)':'';
+    if(/아파트/.test(etc)) return ['주택','아파트'+note];
+    if(/다세대|연립/.test(etc)) return ['주택','빌라(다세대·연립)'+note];
+    if(/다가구|단독/.test(etc)) return ['주택','단독·다가구'+note];
+    return ['주택','공동주택'+note];
   }
-  if(hasCom) return ['상가','상업·업무용'];
-  return ['기타',purps.join(', ')||'정보 없음'];
+  if(res>0&&com>0) return ['주상복합','주거 + 상가 혼합 (상가 '+Math.round(com/tot*100)+'%)'];
+  if(com>0) return ['상가','상업·업무용'];
+  return ['기타',[...new Set(titles.map(t=>t.mainPurpsCdNm))].join(', ')||'정보 없음'];
 }
 const items=j=>{const i=j?.response?.body?.items?.item;return !i?[]:Array.isArray(i)?i:[i];};
 const get=async(op,p)=>{
